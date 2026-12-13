@@ -21,6 +21,9 @@ def cal(*events: str) -> str:
         ("[機器學習] HW4", ("機器學習", "HW4")),
         ("HW4 報告 [文字探勘 Text Mining]", ("文字探勘 Text Mining", "HW4 報告")),
         ("期末考", ("未分類", "期末考")),
+        ("Assignment 3 [財務管理 (FIN3001-01、ECON5144-01)]", ("財務管理", "Assignment 3")),
+        ("HW [Vibe Coding 實踐：AI時代的程式設計 (CSIE1931)]", ("Vibe Coding 實踐：AI時代的程式設計", "HW")),
+        ("HW [(ABC1234)]", ("(ABC1234)", "HW")),
     ],
 )
 def test_split_summary(summary, expected):
@@ -68,3 +71,9 @@ def test_invalid_ics_and_bad_scheme_raise():
         parse_ics("not a calendar", NOW)
     with pytest.raises(IcsError):
         download("file:///etc/passwd")
+
+
+def test_long_description_is_trimmed_for_the_bubble():
+    text = cal(event("[課] HW", "DTEND:20261220T100000Z\r\nDTSTART:20261220T093000Z\r\nDESCRIPTION:" + "很長的作業說明" * 30))
+    note = parse_ics(text, NOW)[0].note
+    assert len(note) == 40 and note.endswith("…")

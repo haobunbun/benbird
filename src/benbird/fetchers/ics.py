@@ -15,8 +15,10 @@ MAX_BYTES = 5 * 1024 * 1024
 TIMEOUT_SECONDS = 20
 KEEP_OVERDUE_FOR = timedelta(days=1)
 DEFAULT_COURSE = "未分類"
+NOTE_MAX = 40  # the bubble is small; NTU COOL descriptions are whole assignment pages
 
 _LEADING = re.compile(r"^\[(?P<course>[^\]]+)\]\s*(?P<title>.+)$")  # "[課程] 作業" (Duet prompt)
+_COURSE_CODE = re.compile(r"\s*[（(][A-Za-z]{2,}\d{3,}[^）)]*[）)]\s*$")  # "財務管理 (FIN3001-01、ECON5144-01)"
 _TRAILING = re.compile(r"^(?P<title>.+?)\s*\[(?P<course>[^\]]+)\]$")  # "作業 [課程]" (Canvas feed)
 
 
@@ -29,7 +31,8 @@ def split_summary(summary: str) -> tuple[str, str]:
     text = summary.strip()
     match = _LEADING.match(text) or _TRAILING.match(text)
     if match:
-        return match["course"].strip(), match["title"].strip()
+        course = _COURSE_CODE.sub("", match["course"]).strip() or match["course"].strip()
+        return course, match["title"].strip()
     return DEFAULT_COURSE, text
 
 
@@ -57,7 +60,10 @@ def _link_and_note(event) -> tuple[str, str]:
         lines = lines[1:]
     if not url.startswith("https://"):
         url = ""
-    return url, (lines[0][:200] if lines else "")
+    note = lines[0] if lines else ""
+    if len(note) > NOTE_MAX:
+        note = note[: NOTE_MAX - 1] + "…"
+    return url, note
 
 
 def _stable_id(course: str, title: str) -> str:
