@@ -44,3 +44,12 @@ def pending_nudges(assignments: tuple[Assignment, ...], now: datetime) -> tuple[
         if not a.submitted and a.due_at > now
     ]
     return tuple(sorted(nudges, key=lambda n: n.remaining))
+
+
+def format_remaining(remaining: timedelta) -> str:
+    minutes = int(remaining.total_seconds() // 60)
+    if minutes < 60:
+        return f"{max(minutes, 0)} 分鐘"
+    if minutes < 48 * 60:
+        return f"{minutes // 60} 小時"
+    return f"{minutes // (24 * 60)} 天"
