@@ -31,7 +31,7 @@
 | A. ICS | NTU COOL 是 Canvas，Canvas 的行事曆頁有一條私人訂閱網址，作業截止日都在裡面。每小時抓一次。 | 使用者貼一次網址 | **待驗證**：要登入 NTU COOL 確認行事曆頁有「行事曆訂閱」連結 |
 | B. Canvas API | `GET /api/v1/planner/items`，拿得到「是否已繳交」 | 個人 access token | **待驗證**：有些學校關掉了學生自己產生 token 的功能，要到 NTU COOL「設定」頁確認 |
 | C. Claude 排程 | Claude 桌面版的排程任務每天早上用 Chrome（已登入的 NTU COOL）讀待辦清單，寫出 `inbox.json`，順便幫每份作業寫一句說明。提示詞在 [`scheduled/ntu-cool-daily.md`](../scheduled/ntu-cool-daily.md) | Claude 桌面版、Chrome 擴充功能、電腦開著 | A、B 都不行時的後路；也是加值功能（作業說明、公告摘要） |
-| D. Duet / Muse | 這類常駐 agent 在雲端執行，碰不到本機檔案，所以要多一個同步點（例如私人 Gist 或雲端硬碟上的 `inbox.json`），桌寵多一個「從網址讀」的選項 | 帳號與連接器 | 之後再做。Claude Duet 目前只開放美國候補名單，Muse 也是美國先上，現在都用不到 |
+| D. Duet / Muse | 這類常駐 agent 在雲端執行，碰不到本機檔案，所以要多一個同步點（例如私人 Gist 或雲端硬碟上的 `inbox.json`），桌寵多一個「從網址讀」的選項 | 帳號與連接器 | 兩者 2026-12-10 前後都已在台灣開放：Claude Duet 免候補，需要 Pro 以上付費方案；Muse 採邀請制。**待驗證**：Duet 能不能直接讀到 NTU COOL（需要登入）以及能不能寫本機檔案，拿到帳號後實測再決定排在 M2 還是更後面 |
 
 ICS 拿不到「是否已繳交」，所以用 A 時泡泡上要有「我交了」按鈕，按了記在本機。
 
