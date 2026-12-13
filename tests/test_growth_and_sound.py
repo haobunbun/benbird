@@ -29,7 +29,7 @@ def test_days_and_override():
 
 def test_state_roundtrip_and_first_run(tmp_path):
     assert load_state(START, tmp_path) == PetState(first_seen=START)
-    state = PetState(first_seen=START, sound_mode="always", bell_file="C:/music/song.mp3", shown={"a": 2})
+    state = PetState(first_seen=START, sound_mode="always", bell_file="C:/music/song.mp3", shown={"a": 2}, done=("x", "y"))
     save_state(state, tmp_path)
     assert load_state(date(2027, 3, 1), tmp_path) == state
 

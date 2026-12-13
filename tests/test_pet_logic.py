@@ -3,7 +3,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from benbird.models import Assignment
-from benbird.pet.logic import PECK_HIT_AT, look_vector, next_nudge, peck_pose, timer_label
+from benbird.pet.logic import (
+    PECK_HIT_AT, look_vector, next_nudge, peck_pose, prune_done, timer_label, without_done,
+)
 from benbird.reminder import Urgency, format_remaining, pending_nudges
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone(timedelta(hours=8)))
@@ -58,3 +60,10 @@ def test_peck_pose_leans_in_hits_then_rings():
 )
 def test_timer_label(remaining, text):
     assert timer_label(remaining) == text
+
+
+def test_done_assignments_are_skipped_and_pruned():
+    left = without_done(nudges(a=2, b=40), ("a",))
+    assert [n.assignment.id for n in left] == ["b"]
+    assert next_nudge(left, {}, {}, NOW).assignment.id == "b"
+    assert prune_done(("a", "gone", "b"), {"a", "b", "c"}) == ("a", "b")

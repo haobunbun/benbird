@@ -17,7 +17,9 @@ from benbird.models import Inbox
 from benbird.pet.audio import BELL_FILE_FILTER, MODE_LABELS, MODES, SoundPlayer, prepare_sounds
 from benbird.pet.bubble import Bubble
 from benbird.pet.growth import STAGE_NAMES, days_together, resolve_stage
-from benbird.pet.logic import LINES, NOTHING_DUE, TIMER_PRESETS, next_nudge, timer_label
+from benbird.pet.logic import (
+    LINES, NOTHING_DUE, TIMER_PRESETS, next_nudge, prune_done, timer_label, without_done,
+)
 from benbird.pet.state import load_state, save_state
 from benbird.pet.window import PetWindow
 from benbird.reminder import Nudge, Urgency, format_remaining, pending_nudges
@@ -59,7 +61,9 @@ class Controller(QObject):
         self._pause.toggled.connect(self._set_paused)
         leave = QAction("離開", self._menu)
         leave.triggered.connect(app.quit)
-        self._menu.addActions([refresh, self._pause])
+        undo_done = QAction("取消上一個「我交了」", self._menu)
+        undo_done.triggered.connect(self._undo_done)
+        self._menu.addActions([refresh, self._pause, undo_done])
         sound_menu = self._menu.addMenu("聲音")
         group = QActionGroup(sound_menu)
         for mode in MODES:
@@ -105,6 +109,7 @@ class Controller(QObject):
         self._pet.struck.connect(self._sound.play_bell)
         self._bubble.open_clicked.connect(self._open_current)
         self._bubble.snooze_clicked.connect(self._snooze_current)
+        self._bubble.done_clicked.connect(self._mark_current_done)
         self.fetched.connect(self._on_fetched)
         self.fetch_failed.connect(self._on_fetch_failed)
 
@@ -146,6 +151,10 @@ class Controller(QObject):
     def _on_fetched(self, inbox: Inbox) -> None:
         self._fetching = False
         self._inbox, self._problem = inbox, ""
+        kept = prune_done(self._state.done, {a.id for a in inbox.assignments})
+        if kept != self._state.done:
+            self._state = replace(self._state, done=kept)
+            save_state(self._state)
         self._check()
 
     def _on_fetch_failed(self, message: str) -> None:
@@ -157,7 +166,8 @@ class Controller(QObject):
     def _nudges(self) -> tuple[Nudge, ...]:
         if self._inbox is None:
             return ()
-        return pending_nudges(self._inbox.assignments, datetime.now(TAIPEI))
+        nudges = pending_nudges(self._inbox.assignments, datetime.now(TAIPEI))
+        return without_done(nudges, self._state.done)
 
     def _check(self) -> None:
         if self._paused or self._bubble.isVisible():
@@ -267,6 +277,23 @@ class Controller(QObject):
         self._pet.stage = stage
         days = days_together(self._state.first_seen, today)
         self._stage_label.setText(f"{STAGE_NAMES[stage]}（第 {days} 天）")
+
+    def _mark_current_done(self) -> None:
+        if self._current and self._current.assignment.id not in self._state.done:
+            self._state = replace(self._state, done=(*self._state.done, self._current.assignment.id))
+            save_state(self._state)
+        self._bubble.hide()
+        self._quiet()
+
+    def _undo_done(self) -> None:
+        if not self._state.done:
+            text = "沒有標記過「我交了」的作業。"
+        else:
+            self._state = replace(self._state, done=self._state.done[:-1])
+            save_state(self._state)
+            text = "好，那份作業我會繼續提醒。"
+        self._current = None
+        self._bubble.say(text, self._pet.anchor(), can_open=False, can_snooze=False, seconds=5)
 
     def _set_paused(self, paused: bool) -> None:
         self._paused = paused

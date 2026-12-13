@@ -12,6 +12,7 @@ PAD_X, PAD_Y = 48, 26  # text must stay inside the ellipse, so the padding is ge
 class Bubble(QWidget):
     open_clicked = Signal()
     snooze_clicked = Signal()
+    done_clicked = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -27,20 +28,24 @@ class Bubble(QWidget):
         self._text.setStyleSheet("color:#1d1a1a; font-size:13px; font-family:'Microsoft JhengHei',sans-serif;")
         self._open = QPushButton("開啟作業")
         self._snooze = QPushButton("等等再說")
-        for button in (self._open, self._snooze):
+        self._done = QPushButton("我交了")
+        for button in (self._open, self._snooze, self._done):
             button.setCursor(Qt.PointingHandCursor)
             button.setStyleSheet(
-                "QPushButton{border:1px solid #7a4a2a;border-radius:4px;padding:3px 10px;"
+                "QPushButton{border:1px solid #7a4a2a;border-radius:4px;padding:3px 7px;"
                 "background:#fffaf0;color:#1d1a1a;font-size:12px;font-family:'Microsoft JhengHei',sans-serif;}"
                 "QPushButton:hover{background:#ead9b5;}"
             )
         self._open.clicked.connect(self.open_clicked)
         self._snooze.clicked.connect(self.snooze_clicked)
+        self._done.clicked.connect(self.done_clicked)
 
         buttons = QHBoxLayout()
+        buttons.setSpacing(6)
         buttons.addStretch(1)
         buttons.addWidget(self._snooze)
         buttons.addWidget(self._open)
+        buttons.addWidget(self._done)
         buttons.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(PAD_X, PAD_Y, PAD_X, PAD_Y + TAIL)
@@ -60,6 +65,7 @@ class Bubble(QWidget):
         self._text.setText(text)
         self._open.setVisible(can_open)
         self._snooze.setVisible(can_snooze)
+        self._done.setVisible(can_snooze)  # both only make sense for an assignment
         self.adjustSize()
         screen = self.screen().availableGeometry()
         x = min(max(anchor.x() - WIDTH // 2, screen.left() + 4), screen.right() - WIDTH - 4)

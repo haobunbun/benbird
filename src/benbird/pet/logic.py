@@ -26,6 +26,16 @@ def look_vector(origin: tuple[float, float], cursor: tuple[float, float], full_a
     return (dx * scale, dy * scale)
 
 
+def without_done(nudges: tuple[Nudge, ...], done: tuple[str, ...]) -> tuple[Nudge, ...]:
+    finished = set(done)
+    return tuple(n for n in nudges if n.assignment.id not in finished)
+
+
+def prune_done(done: tuple[str, ...], current_ids: set[str]) -> tuple[str, ...]:
+    """Forget marks for assignments that have left the feed, so the list cannot grow forever."""
+    return tuple(i for i in done if i in current_ids)
+
+
 def next_nudge(
     nudges: tuple[Nudge, ...],
     shown: Mapping[str, int],

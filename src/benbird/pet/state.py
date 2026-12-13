@@ -18,6 +18,7 @@ class PetState:
     sound_mode: str = "headphones"
     bell_file: str = ""  # a song or sound the user picked to replace the bell
     shown: dict[str, int] = field(default_factory=dict)  # assignment id -> highest level announced
+    done: tuple[str, ...] = ()  # assignments the user marked as handed in, oldest first
 
 
 def load_state(today: date, directory: Path = DEFAULT_DIR) -> PetState:
@@ -28,6 +29,7 @@ def load_state(today: date, directory: Path = DEFAULT_DIR) -> PetState:
             sound_mode=str(raw.get("sound_mode", "headphones")),
             bell_file=str(raw.get("bell_file", "")),
             shown={str(k): int(v) for k, v in raw.get("shown", {}).items()},
+            done=tuple(str(i) for i in raw.get("done", [])),
         )
     except (OSError, ValueError, TypeError, AttributeError):
         return PetState(first_seen=today)
