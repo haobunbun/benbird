@@ -9,6 +9,7 @@ from PySide6.QtGui import QCursor, QPainter, QPixmap
 from PySide6.QtWidgets import QWidget
 
 from benbird.pet import art
+from benbird.pet.growth import Stage
 from benbird.pet.logic import look_vector
 
 TICK_MS = 50
@@ -34,6 +35,7 @@ class PetWindow(QWidget):
         self._ticks = 0
         self._excited_until = 0  # tick count until which the bird flaps / the bell swings
         self._bell = False
+        self.stage = Stage.ADULT
         self._press: QPoint | None = None
         self._dragging = False
 
@@ -46,7 +48,8 @@ class PetWindow(QWidget):
         self.move(area.right() - self.width() - 24, area.bottom() - self.height() - 4)
 
     def anchor(self) -> QPoint:
-        return self.mapToGlobal(QPoint(self.width() // 2, 18))
+        top = 200 - (200 - 30) * art.LOOKS[self.stage].scale
+        return self.mapToGlobal(QPoint(self.width() // 2, int(top) - 12))
 
     def excite(self, seconds: float, *, bell: bool) -> None:
         self._bell = bell
@@ -66,7 +69,9 @@ class PetWindow(QWidget):
         cursor = QCursor.pos()  # polling: no global input hooks needed
         self._still_ticks = 0 if cursor != self._last_cursor else self._still_ticks + 1
         self._last_cursor = cursor
-        head = self.mapToGlobal(QPoint(int(art.HEAD_CENTER[0]), int(art.HEAD_CENTER[1])))
+        scale = art.LOOKS[self.stage].scale
+        head_y = 200 - (200 - art.HEAD_CENTER[1]) * scale
+        head = self.mapToGlobal(QPoint(int(art.HEAD_CENTER[0]), int(head_y)))
         self._look = look_vector((head.x(), head.y()), (cursor.x(), cursor.y()))
         if self._blink_ticks > 0:
             self._blink_ticks -= 1
@@ -85,13 +90,13 @@ class PetWindow(QWidget):
         else:
             closed = self.asleep or self._blink_ticks > 0
             look = (0.0, 0.35) if self.asleep else self._look
-            art.paint_bird(painter, look, closed, abs(wave) if excited else 0.0)
+            art.paint_bird(painter, look, closed, abs(wave) if excited else 0.0, self.stage)
 
     def icon_pixmap(self) -> QPixmap:
         pixmap = QPixmap(art.CANVAS_W, art.CANVAS_H)
         pixmap.fill(Qt.transparent)
         painter = QPainter(pixmap)
-        art.paint_bird(painter, (0.0, 0.0), False, 0.0)
+        art.paint_bird(painter, (0.0, 0.0), False, 0.0, Stage.ADULT)
         painter.end()
         return pixmap.copy(30, 30, 120, 120)
 

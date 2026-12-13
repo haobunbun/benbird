@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["icalendar>=5.0"]
 
 [project.optional-dependencies]
-pet = ["PySide6>=6.7"]
+pet = ["PySide6>=6.7", "pycaw>=20240210; sys_platform == 'win32'"]
 
 [dependency-groups]
 dev = ["pytest>=8"]

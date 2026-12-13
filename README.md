@@ -2,7 +2,7 @@
 
 桌面角落的一隻大笨鳥。頭會跟著游標轉，NTU COOL 有作業快到期時走出來提醒你；剩不到三小時，換傅鐘出來敲。
 
-目前進度：桌寵可以跑了，用的是暫時的向量圖；正式美術、音效、安靜時段還沒做。
+目前進度：桌寵可以跑了，有三個成長階段和聲音；造型是暫時的向量圖、聲音是合成的佔位音，安靜時段還沒做。
 
 - [同類產品調查](docs/research.md)：看了哪些桌寵、它們的共同點
 - [初步架構](docs/architecture.md)：三層設計、資料來源、技術選型、里程碑
@@ -16,6 +16,18 @@ uv run --extra pet python -m benbird
 ```
 
 鳥會站在螢幕右下角，頭跟著游標轉，游標一分鐘沒動就睡著。點牠會報最近一份作業，拖曳可以換位置，右鍵或系統匣圖示可以更新、暫停提醒、離開。每小時自動抓一次行事曆；作業進到 3 天內、24 小時內、3 小時內各提醒一次，最後一級換傅鐘出來敲。
+
+## 成長階段
+
+第一次啟動那天算第 1 天，每 30 天長大一階段：雛鳥 → 亞成鳥 → 成鳥。右鍵選單最上面會顯示現在是哪一階段、第幾天。想先預覽其他階段，把 `~/.benbird/config.toml` 的 `stage` 改成 `chick`、`juvenile` 或 `adult`，改回 `auto` 就照天數走。
+
+## 聲音
+
+提醒和點擊時會叫，三個階段叫聲不同，剩三小時那一級是鐘聲。預設只在輸出裝置是耳機時出聲，右鍵選單的「聲音」可以改成一律播放或靜音。現在的聲音是程式合成的佔位音；把自己的 `chick.wav`、`juvenile.wav`、`adult.wav`、`bell.wav` 放到 `~/.benbird/sounds/` 就會取代。
+
+## 改造型
+
+造型都在 `src/benbird/pet/art.py`：`LOOKS` 是三個階段各自的大小、頭身比、配色和特徵（頭冠、胸前條紋、白斑、絨毛），`paint_bird` 是畫法。只想換顏色或比例改 `LOOKS` 就好。
 
 ## 抓作業
 
@@ -41,7 +53,8 @@ src/benbird/
   config.py      讀 ~/.benbird/config.toml
   fetch.py       更新 inbox.json 的指令
   fetchers/      資料來源：ics.py 讀 iCal 網址（Canvas API 待做）
-  pet/           桌寵：window.py 視窗、art.py 繪圖、bubble.py 泡泡、app.py 串接、logic.py 判斷
+  pet/           桌寵：window.py 視窗、art.py 繪圖、bubble.py 泡泡、app.py 串接、logic.py 判斷、
+                 growth.py 成長階段、audio.py 耳機偵測與播放、synth.py 合成聲音、state.py 記憶
 scheduled/       給 Claude 排程任務用的提示詞
 assets/sprites/  角色圖（待做）
 ```

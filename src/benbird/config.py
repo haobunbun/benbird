@@ -8,6 +8,7 @@ from pathlib import Path
 from benbird.store import DEFAULT_DIR
 
 CONFIG_NAME = "config.toml"
+STAGES = ("auto", "chick", "juvenile", "adult")
 
 TEMPLATE = """\
 # 貼上行事曆的私人 iCal 網址（Google 日曆「NTU COOL 作業」或 NTU COOL 的行事曆訂閱）。
@@ -15,6 +16,9 @@ TEMPLATE = """\
 ics_urls = [
   # "https://calendar.google.com/calendar/ical/.../basic.ics",
 ]
+
+# 成長階段：auto 會照安裝天數長大（每 30 天一階段）；想預覽可改成 chick、juvenile、adult。
+stage = "auto"
 """
 
 
@@ -25,6 +29,7 @@ class ConfigError(Exception):
 @dataclass(frozen=True)
 class Config:
     ics_urls: tuple[str, ...]
+    stage: str = "auto"
 
 
 def load_config(directory: Path = DEFAULT_DIR) -> Config:
@@ -42,4 +47,19 @@ def load_config(directory: Path = DEFAULT_DIR) -> Config:
         raise ConfigError("ics_urls 必須是字串清單")
     if not urls:
         raise ConfigError(f"還沒有貼上行事曆網址：{path}")
-    return Config(ics_urls=tuple(urls))
+    return Config(ics_urls=tuple(urls), stage=read_stage(raw))
+
+
+def read_stage(raw: dict) -> str:
+    stage = raw.get("stage", "auto")
+    if stage not in STAGES:
+        raise ConfigError(f"stage 必須是 {', '.join(STAGES)} 其中之一")
+    return stage
+
+
+def load_stage_override(directory: Path = DEFAULT_DIR) -> str:
+    """Readable even before any calendar URL is set."""
+    try:
+        return read_stage(tomllib.loads((directory / CONFIG_NAME).read_text(encoding="utf-8")))
+    except (OSError, tomllib.TOMLDecodeError, ConfigError):
+        return "auto"

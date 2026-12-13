@@ -1,45 +1,31 @@
 """Wires the pet window, bubble, tray icon, hourly fetch and nudges together."""
 from __future__ import annotations
 
-import json
 import sys
 import threading
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices, QIcon
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from benbird.config import ConfigError, load_config
+from dataclasses import replace
+
+from benbird.config import ConfigError, load_config, load_stage_override
 from benbird.fetchers.ics import TAIPEI, IcsError, IcsFetcher
 from benbird.models import Inbox
+from benbird.pet.audio import MODE_LABELS, MODES, SoundPlayer
 from benbird.pet.bubble import Bubble
+from benbird.pet.growth import STAGE_NAMES, days_together, resolve_stage
 from benbird.pet.logic import LINES, NOTHING_DUE, next_nudge
+from benbird.pet.state import load_state, save_state
 from benbird.pet.window import PetWindow
 from benbird.reminder import Nudge, Urgency, format_remaining, pending_nudges
-from benbird.store import DEFAULT_DIR, load_inbox, save_inbox
+from benbird.store import load_inbox, save_inbox
 
 FETCH_EVERY_MS = 60 * 60 * 1000
 CHECK_EVERY_MS = 60 * 1000
 SNOOZE_FOR = timedelta(minutes=30)
-STATE_PATH = DEFAULT_DIR / "state.json"
-
-
-def _load_shown() -> dict[str, int]:
-    try:
-        raw = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-        return {str(k): int(v) for k, v in raw.get("shown", {}).items()}
-    except (OSError, ValueError, AttributeError):
-        return {}
-
-
-def _save_shown(shown: dict[str, int]) -> None:
-    try:
-        DEFAULT_DIR.mkdir(parents=True, exist_ok=True)
-        STATE_PATH.write_text(json.dumps({"shown": shown}), encoding="utf-8")
-    except OSError as exc:
-        print(f"無法儲存提醒紀錄：{exc}", file=sys.stderr)
-
 
 class Controller(QObject):
     fetched = Signal(object)
@@ -52,20 +38,37 @@ class Controller(QObject):
         self._bubble = Bubble()
         self._inbox: Inbox | None = None
         self._problem = ""
-        self._shown = _load_shown()
+        self._state = load_state(datetime.now(TAIPEI).date())
+        save_state(self._state)  # records the first day on first run
+        self._sound = SoundPlayer(self._state.sound_mode)
         self._snoozed: dict[str, datetime] = {}
         self._current: Nudge | None = None
         self._paused = False
         self._fetching = False
 
         self._menu = QMenu()
+        self._stage_label = QAction("", self._menu, enabled=False)
+        self._menu.addAction(self._stage_label)
+        self._menu.addSeparator()
         refresh = QAction("現在更新", self._menu)
         refresh.triggered.connect(self.refresh)
         self._pause = QAction("暫停提醒", self._menu, checkable=True)
         self._pause.toggled.connect(self._set_paused)
         leave = QAction("離開", self._menu)
         leave.triggered.connect(app.quit)
-        self._menu.addActions([refresh, self._pause, leave])
+        self._menu.addActions([refresh, self._pause])
+        sound_menu = self._menu.addMenu("聲音")
+        group = QActionGroup(sound_menu)
+        for mode in MODES:
+            action = QAction(MODE_LABELS[mode], sound_menu, checkable=True, checked=mode == self._sound.mode)
+            action.triggered.connect(lambda _checked=False, m=mode: self._set_sound_mode(m))
+            group.addAction(action)
+            sound_menu.addAction(action)
+        self._menu.addAction(leave)
+        self._grow()
+        self._grow_timer = QTimer(self)
+        self._grow_timer.timeout.connect(self._grow)
+        self._grow_timer.start(60 * 60 * 1000)
 
         self._tray = QSystemTrayIcon(QIcon(self._pet.icon_pixmap()), self)
         self._tray.setToolTip("笨鳥先飛")
@@ -131,11 +134,12 @@ class Controller(QObject):
         if self._paused or self._bubble.isVisible():
             return
         now = datetime.now(TAIPEI)
-        nudge = next_nudge(self._nudges(), self._shown, self._snoozed, now)
+        nudge = next_nudge(self._nudges(), self._state.shown, self._snoozed, now)
         if nudge is None:
             return
-        self._shown = {**self._shown, nudge.assignment.id: int(nudge.urgency)}
-        _save_shown(self._shown)
+        shown = {**self._state.shown, nudge.assignment.id: int(nudge.urgency)}
+        self._state = replace(self._state, shown=shown)
+        save_state(self._state)
         self._present(nudge, announce=True)
 
     def _present(self, nudge: Nudge, *, announce: bool) -> None:
@@ -146,12 +150,15 @@ class Controller(QObject):
             lines.append(a.note)
         urgent = nudge.urgency >= Urgency.SOON
         if announce:
-            self._pet.excite(6 if urgent else 2.5, bell=nudge.urgency is Urgency.BELL)
+            bell = nudge.urgency is Urgency.BELL
+            self._pet.excite(6 if urgent else 2.5, bell=bell)
+            self._sound.play("bell", loops=3) if bell else self._sound.play(self._pet.stage.value)
         self._bubble.say("\n".join(lines), self._pet.anchor(), can_open=bool(a.url),
                          can_snooze=True, seconds=30 if urgent else 12)
 
     def _on_click(self) -> None:
-        self._pet.calm()
+        self._quiet()
+        self._sound.play(self._pet.stage.value)
         nudges = self._nudges()
         if nudges:
             self._present(nudges[0], announce=False)
@@ -164,20 +171,38 @@ class Controller(QObject):
         if self._current and self._current.assignment.url.startswith("https://"):
             QDesktopServices.openUrl(QUrl(self._current.assignment.url))
         self._bubble.hide()
-        self._pet.calm()
+        self._quiet()
 
     def _snooze_current(self) -> None:
         if self._current:
             until = datetime.now(TAIPEI) + SNOOZE_FOR
             self._snoozed = {**self._snoozed, self._current.assignment.id: until}
         self._bubble.hide()
+        self._quiet()
+
+    def _quiet(self) -> None:
         self._pet.calm()
+        self._sound.stop()
+
+    def _set_sound_mode(self, mode: str) -> None:
+        self._sound.mode = mode
+        self._state = replace(self._state, sound_mode=mode)
+        save_state(self._state)
+        if mode == "off":
+            self._sound.stop()
+
+    def _grow(self) -> None:
+        today = datetime.now(TAIPEI).date()
+        stage = resolve_stage(load_stage_override(), self._state.first_seen, today)
+        self._pet.stage = stage
+        days = days_together(self._state.first_seen, today)
+        self._stage_label.setText(f"{STAGE_NAMES[stage]}（第 {days} 天）")
 
     def _set_paused(self, paused: bool) -> None:
         self._paused = paused
         if paused:
             self._bubble.hide()
-            self._pet.calm()
+            self._quiet()
 
 
 def main() -> int:
