@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from benbird.models import Assignment
-from benbird.pet.logic import look_vector, next_nudge
+from benbird.pet.logic import PECK_HIT_AT, look_vector, next_nudge, peck_pose, timer_label
 from benbird.reminder import Urgency, format_remaining, pending_nudges
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone(timedelta(hours=8)))
@@ -40,3 +40,21 @@ def test_next_nudge_respects_snooze():
 @pytest.mark.parametrize(("minutes", "text"), [(45, "45 分鐘"), (150, "2 小時"), (47 * 60, "47 小時"), (72 * 60, "3 天")])
 def test_format_remaining(minutes, text):
     assert format_remaining(timedelta(minutes=minutes)) == text
+
+
+def test_peck_pose_leans_in_hits_then_rings():
+    assert peck_pose(0.0) == (0.0, 0.0)
+    lean, swing = peck_pose(PECK_HIT_AT)
+    assert lean == pytest.approx(1.0) and swing == pytest.approx(0.0)
+    lean, swing = peck_pose(PECK_HIT_AT + 0.1)
+    assert lean < 1.0 and swing < 0  # the bell swings away from the bird
+    assert peck_pose(0.9)[0] == 0.0 and abs(peck_pose(0.9)[1]) < 0.15
+
+
+@pytest.mark.parametrize(
+    ("remaining", "text"),
+    [(None, "計時器：未啟動"), (timedelta(seconds=42), "計時器：剩 42 秒"),
+     (timedelta(minutes=24, seconds=10), "計時器：剩 25 分鐘"), (timedelta(seconds=-5), "計時器：剩 0 秒")],
+)
+def test_timer_label(remaining, text):
+    assert timer_label(remaining) == text

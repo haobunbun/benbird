@@ -47,6 +47,11 @@ class Bubble(QWidget):
         self._hide_timer = QTimer(self, singleShot=True)
         self._hide_timer.timeout.connect(self.hide)
 
+    def warm_up(self) -> None:
+        """The first layout loads the CJK font (almost a second); do it before anything animates."""
+        self._text.setText("作業提醒")
+        self.adjustSize()
+
     def say(self, text: str, anchor: QPoint, *, can_open: bool, can_snooze: bool, seconds: int) -> None:
         """Show above `anchor` (the pet's top-centre, in screen coordinates)."""
         self._text.setText(text)

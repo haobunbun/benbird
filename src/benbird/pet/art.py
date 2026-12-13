@@ -132,28 +132,49 @@ def paint_bird(p: QPainter, look: tuple[float, float], eyes_closed: bool, flap: 
     p.restore()
 
 
+BELL_W = 120  # width of the strip the bell scene adds to the left of the bird
+VERMILION, STONE, BELL_BODY, GOLD = QColor("#e0402f"), QColor("#f6f1e7"), QColor("#35455c"), QColor("#f5b83d")
+_BELL_TOP, _BELL_BOTTOM, _BELL_NARROW, _BELL_WIDE = 50.0, 132.0, 10.0, 26.0
+
+
 def paint_bell(p: QPainter, swing: float) -> None:
-    """swing: -1..1, how far the bell is tilted."""
+    """The Fu Bell in flat colours: vermilion frame, dark bell, gold lip. swing: -1..1."""
     p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(QPen(BRONZE_DARK, 7, Qt.SolidLine, Qt.RoundCap))
-    p.drawLine(QPointF(38, 30), QPointF(142, 30))
-    for x in (44, 136):
-        p.drawLine(QPointF(x, 30), QPointF(x, 200))
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(STONE))
+    p.drawRoundedRect(QRectF(10, 186, 100, 14), 3, 3)
+    p.setBrush(QBrush(VERMILION))
+    for x in (22, 90):
+        p.drawRect(QRectF(x, 38, 8, 148))
+    p.drawRoundedRect(QRectF(10, 30, 100, 11), 3, 3)
 
     p.save()
-    p.translate(90, 34)
-    p.rotate(swing * 16)
+    p.translate(60, 41)
+    p.rotate(swing * 14)
+    top, bottom = _BELL_TOP - 41, _BELL_BOTTOM - 41
+    p.setPen(QPen(BELL_BODY, 4, Qt.SolidLine, Qt.RoundCap))
+    p.drawLine(QPointF(0, 0), QPointF(0, top))
     body = QPainterPath()
-    body.moveTo(-14, 10)
-    body.cubicTo(-22, 40, -30, 90, -44, 118)
-    body.lineTo(44, 118)
-    body.cubicTo(30, 90, 22, 40, 14, 10)
+    body.moveTo(-_BELL_NARROW, top)
+    body.cubicTo(-_BELL_NARROW - 4, top + 40, -_BELL_WIDE + 4, bottom - 24, -_BELL_WIDE, bottom)
+    body.lineTo(_BELL_WIDE, bottom)
+    body.cubicTo(_BELL_WIDE - 4, bottom - 24, _BELL_NARROW + 4, top + 40, _BELL_NARROW, top)
     body.closeSubpath()
-    p.setPen(QPen(BRONZE_DARK, 3))
-    p.setBrush(QBrush(BRONZE))
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(BELL_BODY))
     p.drawPath(body)
-    p.drawLine(QPointF(-36, 100), QPointF(36, 100))
-    p.drawLine(QPointF(0, 0), QPointF(0, 10))
-    p.rotate(-swing * 30)
-    _ellipse(p, 0, 128, 7, 7, BRONZE_DARK)
+    p.setBrush(QBrush(GOLD))
+    p.drawRoundedRect(QRectF(-_BELL_WIDE - 2, bottom - 7, 2 * _BELL_WIDE + 4, 9), 3, 3)
+    p.rotate(-swing * 24)
+    _ellipse(p, 0, bottom + 9, 5.5, 5.5, GOLD)
     p.restore()
+
+
+def peck_reach(stage: Stage) -> float:
+    """How far the bird must lean left for its bill tip to touch the bell, in window pixels."""
+    style = LOOKS[stage]
+    tip_x = 90 - (90 - 64) * style.scale + (-22 - 28 * style.bill) * style.head * style.scale
+    tip_y = 200 - (200 - 65) * style.scale
+    t = min(max((tip_y - _BELL_TOP) / (_BELL_BOTTOM - _BELL_TOP), 0.0), 1.0)
+    half_width = _BELL_NARROW + (_BELL_WIDE - _BELL_NARROW) * t
+    return BELL_W + tip_x - (60 + half_width)

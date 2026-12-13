@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QUrl
@@ -66,8 +67,22 @@ def _sound_file(name: str) -> Path:
     generated = SOUND_DIR / "generated" / f"{name}.wav"
     if not generated.exists():
         generated.parent.mkdir(parents=True, exist_ok=True)
-        generated.write_bytes(to_wav(SOUNDS[name]()))
+        partial = generated.with_suffix(".tmp")
+        partial.write_bytes(to_wav(SOUNDS[name]()))
+        partial.replace(generated)  # never leave a half-written file to be played
     return generated
+
+
+def prepare_sounds() -> None:
+    """Synthesising the bell takes a few seconds, so do it off the UI thread at startup."""
+    def work() -> None:
+        for name in SOUNDS:
+            try:
+                _sound_file(name)
+            except OSError as exc:
+                print(f"無法準備聲音 {name}：{exc}", file=sys.stderr)
+
+    threading.Thread(target=work, daemon=True).start()
 
 
 class SoundPlayer(QObject):
@@ -93,6 +108,11 @@ class SoundPlayer(QObject):
         except OSError as exc:
             print(f"無法播放聲音：{exc}", file=sys.stderr)
             return False
+
+    def warm_up(self) -> None:
+        """The first device check loads COM wrappers and is slow; pay that cost at startup."""
+        if self.mode != "off":
+            on_headphones()
 
     def stop(self) -> None:
         for effect in self._effects.values():

@@ -7,17 +7,17 @@ from datetime import datetime, timedelta
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QIcon
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QSystemTrayIcon
 
 from dataclasses import replace
 
 from benbird.config import ConfigError, load_config, load_stage_override
 from benbird.fetchers.ics import TAIPEI, IcsError, IcsFetcher
 from benbird.models import Inbox
-from benbird.pet.audio import MODE_LABELS, MODES, SoundPlayer
+from benbird.pet.audio import MODE_LABELS, MODES, SoundPlayer, prepare_sounds
 from benbird.pet.bubble import Bubble
 from benbird.pet.growth import STAGE_NAMES, days_together, resolve_stage
-from benbird.pet.logic import LINES, NOTHING_DUE, next_nudge
+from benbird.pet.logic import LINES, NOTHING_DUE, TIMER_PRESETS, next_nudge, timer_label
 from benbird.pet.state import load_state, save_state
 from benbird.pet.window import PetWindow
 from benbird.reminder import Nudge, Urgency, format_remaining, pending_nudges
@@ -26,6 +26,7 @@ from benbird.store import load_inbox, save_inbox
 FETCH_EVERY_MS = 60 * 60 * 1000
 CHECK_EVERY_MS = 60 * 1000
 SNOOZE_FOR = timedelta(minutes=30)
+BELL_STRIKES = 3
 
 class Controller(QObject):
     fetched = Signal(object)
@@ -45,6 +46,8 @@ class Controller(QObject):
         self._current: Nudge | None = None
         self._paused = False
         self._fetching = False
+        self._countdown_end: datetime | None = None
+        self._countdown_minutes = 0
 
         self._menu = QMenu()
         self._stage_label = QAction("", self._menu, enabled=False)
@@ -64,6 +67,22 @@ class Controller(QObject):
             action.triggered.connect(lambda _checked=False, m=mode: self._set_sound_mode(m))
             group.addAction(action)
             sound_menu.addAction(action)
+        timer_menu = self._menu.addMenu("計時器")
+        self._timer_status = QAction(timer_label(None), timer_menu, enabled=False)
+        timer_menu.addAction(self._timer_status)
+        timer_menu.addSeparator()
+        for minutes in TIMER_PRESETS:
+            preset = QAction(f"{minutes} 分鐘", timer_menu)
+            preset.triggered.connect(lambda _checked=False, m=minutes: self.start_countdown(m))
+            timer_menu.addAction(preset)
+        custom = QAction("自訂…", timer_menu)
+        custom.triggered.connect(self._ask_countdown)
+        cancel = QAction("取消計時", timer_menu)
+        cancel.triggered.connect(self.cancel_countdown)
+        timer_menu.addActions([custom, cancel])
+        timer_menu.aboutToShow.connect(self._refresh_timer_status)
+        self._countdown = QTimer(self, singleShot=True)
+        self._countdown.timeout.connect(self._countdown_done)
         self._menu.addAction(leave)
         self._grow()
         self._grow_timer = QTimer(self)
@@ -77,6 +96,7 @@ class Controller(QObject):
 
         self._pet.clicked.connect(self._on_click)
         self._pet.menu_requested.connect(self._menu.popup)
+        self._pet.struck.connect(lambda: self._sound.play("bell"))
         self._bubble.open_clicked.connect(self._open_current)
         self._bubble.snooze_clicked.connect(self._snooze_current)
         self.fetched.connect(self._on_fetched)
@@ -92,6 +112,9 @@ class Controller(QObject):
     def start(self) -> None:
         self._pet.show()
         self._pet.move_to_corner()
+        prepare_sounds()
+        QTimer.singleShot(300, self._sound.warm_up)
+        QTimer.singleShot(300, self._bubble.warm_up)
         try:
             self._inbox = load_inbox()
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -150,9 +173,11 @@ class Controller(QObject):
             lines.append(a.note)
         urgent = nudge.urgency >= Urgency.SOON
         if announce:
-            bell = nudge.urgency is Urgency.BELL
-            self._pet.excite(6 if urgent else 2.5, bell=bell)
-            self._sound.play("bell", loops=3) if bell else self._sound.play(self._pet.stage.value)
+            if nudge.urgency is Urgency.BELL:
+                self._pet.ring(BELL_STRIKES)  # each strike plays the bell through `struck`
+            else:
+                self._pet.excite(6 if urgent else 2.5)
+                self._sound.play(self._pet.stage.value)
         self._bubble.say("\n".join(lines), self._pet.anchor(), can_open=bool(a.url),
                          can_snooze=True, seconds=30 if urgent else 12)
 
@@ -179,6 +204,34 @@ class Controller(QObject):
             self._snoozed = {**self._snoozed, self._current.assignment.id: until}
         self._bubble.hide()
         self._quiet()
+
+    # --- countdown timer ---
+    def start_countdown(self, minutes: int) -> None:
+        self._countdown_minutes = minutes
+        self._countdown_end = datetime.now(TAIPEI) + timedelta(minutes=minutes)
+        self._countdown.start(minutes * 60 * 1000)
+        self._bubble.say(f"開始計時 {minutes} 分鐘，時間到我敲鐘。", self._pet.anchor(),
+                         can_open=False, can_snooze=False, seconds=4)
+
+    def cancel_countdown(self) -> None:
+        self._countdown.stop()
+        self._countdown_end = None
+
+    def _ask_countdown(self) -> None:
+        minutes, ok = QInputDialog.getInt(None, "計時器", "幾分鐘？", 25, 1, 600)
+        if ok:
+            self.start_countdown(minutes)
+
+    def _refresh_timer_status(self) -> None:
+        remaining = None if self._countdown_end is None else self._countdown_end - datetime.now(TAIPEI)
+        self._timer_status.setText(timer_label(remaining))
+
+    def _countdown_done(self) -> None:
+        self._countdown_end = None
+        self._current = None
+        self._pet.ring(BELL_STRIKES)
+        self._bubble.say(f"時間到，{self._countdown_minutes} 分鐘結束了。", self._pet.anchor(),
+                         can_open=False, can_snooze=False, seconds=15)
 
     def _quiet(self) -> None:
         self._pet.calm()

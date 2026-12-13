@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from benbird.reminder import Nudge, Urgency
 
@@ -43,3 +43,29 @@ def next_nudge(
             continue
         return nudge
     return None
+
+
+PECK_SECONDS = 1.6  # one strike cycle: lean in, hit, pull back, let the bell ring
+PECK_HIT_AT = 0.14  # fraction of the cycle at which the bill touches the bell
+_PECK_END = 2 * PECK_HIT_AT
+
+
+def peck_pose(t: float) -> tuple[float, float]:
+    """(lean, swing) at fraction t of a strike cycle. lean 0..1 toward the bell; swing -1..1."""
+    lean = math.sin(math.pi * t / _PECK_END) if t < _PECK_END else 0.0
+    if t < PECK_HIT_AT:
+        return lean, 0.0
+    since = t - PECK_HIT_AT
+    return lean, -math.exp(-3.2 * since) * math.sin(2 * math.pi * 2.5 * since)
+
+
+TIMER_PRESETS = (5, 15, 25, 50)
+
+
+def timer_label(remaining: timedelta | None) -> str:
+    if remaining is None:
+        return "計時器：未啟動"
+    seconds = max(int(remaining.total_seconds()), 0)
+    if seconds < 60:
+        return f"計時器：剩 {seconds} 秒"
+    return f"計時器：剩 {math.ceil(seconds / 60)} 分鐘"
