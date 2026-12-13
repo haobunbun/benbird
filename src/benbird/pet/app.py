@@ -18,7 +18,7 @@ from benbird.pet.audio import BELL_FILE_FILTER, MODE_LABELS, MODES, SoundPlayer,
 from benbird.pet.bubble import Bubble
 from benbird.pet.growth import STAGE_NAMES, days_together, resolve_stage
 from benbird.pet.logic import (
-    LINES, NOTHING_DUE, TIMER_PRESETS, next_nudge, prune_done, timer_label, without_done,
+    LINES, NOTHING_DUE, PALM_MAX_SEGMENTS, TIMER_PRESETS, next_nudge, prune_done, timer_label, without_done,
 )
 from benbird.pet.state import load_state, save_state
 from benbird.pet.window import PetWindow
@@ -49,6 +49,7 @@ class Controller(QObject):
         self._paused = False
         self._fetching = False
         self._countdown_end: datetime | None = None
+        self._palm: tuple[Nudge, ...] = ()  # what each trunk segment stands for, bottom first
         self._countdown_minutes = 0
 
         self._menu = QMenu()
@@ -107,6 +108,9 @@ class Controller(QObject):
         self._pet.clicked.connect(self._on_click)
         self._pet.menu_requested.connect(self._menu.popup)
         self._pet.struck.connect(self._sound.play_bell)
+        self._pet.segment_clicked.connect(self._on_segment)
+        self._pet.palm_clicked.connect(self._on_palm)
+        self._bubble.hidden.connect(lambda: self._sync_palm())
         self._bubble.open_clicked.connect(self._open_current)
         self._bubble.snooze_clicked.connect(self._snooze_current)
         self._bubble.done_clicked.connect(self._mark_current_done)
@@ -169,7 +173,26 @@ class Controller(QObject):
         nudges = pending_nudges(self._inbox.assignments, datetime.now(TAIPEI))
         return without_done(nudges, self._state.done)
 
+    def _sync_palm(self, selected: Nudge | None = None) -> None:
+        self._palm = self._nudges()[:PALM_MAX_SEGMENTS]
+        ids = [n.assignment.id for n in self._palm]
+        index = ids.index(selected.assignment.id) if selected and selected.assignment.id in ids else None
+        self._pet.set_todos([int(n.urgency) for n in self._palm], index)
+
+    def _on_segment(self, index: int) -> None:
+        if index < len(self._palm):
+            self._quiet()
+            self._present(self._palm[index], announce=False)
+
+    def _on_palm(self) -> None:
+        total = len(self._nudges())
+        text = f"椰子樹上還有 {total} 件事，點樹幹的一節看內容。" if total else "椰子樹清空了，今天可以早點睡。"
+        self._current = None
+        self._bubble.say(text, self._pet.anchor(), can_open=False, can_snooze=False, seconds=6)
+
     def _check(self) -> None:
+        if not self._bubble.isVisible():
+            self._sync_palm()
         if self._paused or self._bubble.isVisible():
             return
         now = datetime.now(TAIPEI)
@@ -183,6 +206,7 @@ class Controller(QObject):
 
     def _present(self, nudge: Nudge, *, announce: bool) -> None:
         self._current = nudge
+        self._sync_palm(selected=nudge)
         a = nudge.assignment
         lines = [LINES[nudge.urgency], f"{a.course}｜{a.title}", f"剩 {format_remaining(nudge.remaining)}"]
         if a.note:

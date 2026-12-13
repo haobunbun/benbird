@@ -13,6 +13,7 @@ class Bubble(QWidget):
     open_clicked = Signal()
     snooze_clicked = Signal()
     done_clicked = Signal()
+    hidden = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -75,6 +76,10 @@ class Bubble(QWidget):
         self.show()
         self.update()
         self._hide_timer.start(seconds * 1000)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self.hidden.emit()
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         p = QPainter(self)

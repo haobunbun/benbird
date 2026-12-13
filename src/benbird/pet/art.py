@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
 
 from benbird.pet.growth import Stage
+from benbird.pet.logic import PALM_BASE_Y, palm_segment_height
 
 CANVAS_W, CANVAS_H = 180, 210
 HEAD_CENTER = (90.0, 62.0)  # gaze origin: horizontally centred so flipping does not move it
@@ -179,3 +180,44 @@ def peck_reach(stage: Stage) -> float:
     t = min(max((tip_y - _BELL_TOP) / (_BELL_BOTTOM - _BELL_TOP), 0.0), 1.0)
     half_width = _BELL_NARROW + (_BELL_WIDE - _BELL_NARROW) * t
     return BELL_W + tip_x - (60 + half_width)
+
+
+PALM_W = 76  # width of the strip the coconut palm adds to the right of the bird
+PALM_X = PALM_W / 2
+TRUNK, TRUNK_ALT, TRUNK_HOT = QColor("#c99a63"), QColor("#b88750"), QColor("#e0402f")
+FROND, FROND_DARK, COCONUT = QColor("#3fb56b"), QColor("#2c9457"), QColor("#8a5a34")
+STUMP = 8.0  # what is left of the trunk when every to-do is done
+
+
+def paint_palm(p: QPainter, urgencies: list[int], selected: int | None = None) -> None:
+    """One trunk segment per to-do, bottom = soonest. urgencies use reminder.Urgency values."""
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    count = len(urgencies)
+    height = palm_segment_height(count)
+    top = PALM_BASE_Y - count * height - STUMP
+    p.setBrush(QBrush(TRUNK_ALT))
+    p.drawRoundedRect(QRectF(PALM_X - 8, top, 16, STUMP + 2), 3, 3)
+    for index, urgency in enumerate(urgencies):
+        y = PALM_BASE_Y - (index + 1) * height
+        color = TRUNK_HOT if urgency >= 2 else (TRUNK if index % 2 == 0 else TRUNK_ALT)
+        width = 20 if index == selected else 16
+        p.setBrush(QBrush(color))
+        p.drawRoundedRect(QRectF(PALM_X - width / 2, y + 1, width, height - 2), 4, 4)
+
+    p.save()
+    p.translate(PALM_X, top)
+    for angle, length, color in ((-72, 34, FROND_DARK), (72, 34, FROND_DARK), (-38, 36, FROND),
+                                 (38, 36, FROND), (0, 30, FROND)):
+        p.save()
+        p.rotate(angle)
+        leaf = QPainterPath()
+        leaf.moveTo(0, 2)
+        leaf.cubicTo(-9, -length * 0.4, -6, -length * 0.9, 0, -length)
+        leaf.cubicTo(6, -length * 0.9, 9, -length * 0.4, 0, 2)
+        p.setBrush(QBrush(color))
+        p.drawPath(leaf)
+        p.restore()
+    _ellipse(p, -5, 4, 4.5, 4.5, COCONUT)
+    _ellipse(p, 5, 5, 4.5, 4.5, COCONUT)
+    p.restore()

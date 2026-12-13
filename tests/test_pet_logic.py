@@ -4,7 +4,8 @@ import pytest
 
 from benbird.models import Assignment
 from benbird.pet.logic import (
-    PECK_HIT_AT, look_vector, next_nudge, peck_pose, prune_done, timer_label, without_done,
+    PECK_HIT_AT, look_vector, next_nudge, palm_segment_at, palm_segment_height, peck_pose, prune_done,
+    timer_label, without_done,
 )
 from benbird.reminder import Urgency, format_remaining, pending_nudges
 
@@ -67,3 +68,11 @@ def test_done_assignments_are_skipped_and_pruned():
     assert [n.assignment.id for n in left] == ["b"]
     assert next_nudge(left, {}, {}, NOW).assignment.id == "b"
     assert prune_done(("a", "gone", "b"), {"a", "b", "c"}) == ("a", "b")
+
+
+def test_palm_segments_shrink_and_hit_test():
+    assert palm_segment_height(0) == 0 and palm_segment_at(190, 0) is None
+    assert palm_segment_height(3) == 22 and palm_segment_height(7) == 18
+    assert palm_segment_at(199, 3) == 0 and palm_segment_at(170, 3) == 1 and palm_segment_at(140, 3) == 2
+    assert palm_segment_at(120, 3) is None  # above the trunk: the crown
+    assert palm_segment_at(205, 3) is None

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QWidget
 
 from benbird.pet import art
 from benbird.pet.growth import Stage
-from benbird.pet.logic import PECK_HIT_AT, PECK_SECONDS, look_vector, peck_pose
+from benbird.pet.logic import PECK_HIT_AT, PECK_SECONDS, look_vector, palm_segment_at, peck_pose
 
 TICK_MS = 50
 SLEEP_AFTER_TICKS = 60 * 1000 // TICK_MS
@@ -23,17 +23,21 @@ class PetWindow(QWidget):
     clicked = Signal()
     menu_requested = Signal(QPoint)
     struck = Signal()  # the bill just hit the bell
+    segment_clicked = Signal(int)  # a trunk segment of the palm, 0 = bottom
+    palm_clicked = Signal()  # the palm, but not on a segment
 
     def __init__(self) -> None:
         super().__init__()
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setFixedSize(art.CANVAS_W, art.CANVAS_H)
+        self.setFixedSize(art.CANVAS_W + art.PALM_W, art.CANVAS_H)
         self.setCursor(Qt.OpenHandCursor)
 
         self.stage = Stage.ADULT
         self._look = (0.0, 0.0)
         self._facing_right = False
+        self._todos: list[int] = []  # urgency of each palm segment, bottom first
+        self._selected: int | None = None
         self._last_cursor = QCursor.pos()
         self._still_ticks = 0
         self._blink_ticks = 0
@@ -55,11 +59,24 @@ class PetWindow(QWidget):
         self.move(area.right() - self.width() - 24, area.bottom() - self.height() - 4)
 
     def _bird_left(self) -> int:
-        return self.width() - art.CANVAS_W  # the bird always occupies the right 180 px
+        return self.width() - art.CANVAS_W - art.PALM_W  # layout: [bell] [bird] [palm]
 
     def anchor(self) -> QPoint:
         top = 200 - (200 - 30) * art.LOOKS[self.stage].scale
         return self.mapToGlobal(QPoint(self._bird_left() + art.CANVAS_W // 2, int(top) - 12))
+
+    def set_todos(self, urgencies: list[int], selected: int | None = None) -> None:
+        self._todos = list(urgencies)
+        self._selected = selected if selected is not None and selected < len(urgencies) else None
+        self.update()
+
+    def _palm_hit(self, pos: QPoint) -> tuple[bool, int | None]:
+        """(inside the palm strip, segment index if on one)."""
+        x = pos.x() - (self.width() - art.PALM_W)
+        if x < 0:
+            return False, None
+        on_trunk = abs(x - art.PALM_X) <= 14
+        return True, palm_segment_at(pos.y(), len(self._todos)) if on_trunk else None
 
     # --- moods ---
     def excite(self, seconds: float) -> None:
@@ -87,7 +104,7 @@ class PetWindow(QWidget):
     def _set_bell_visible(self, visible: bool) -> None:
         """Grow or shrink the window to the left so the bird itself does not move."""
         right = self.x() + self.width()
-        width = art.CANVAS_W + (art.BELL_W if visible else 0)
+        width = art.CANVAS_W + art.PALM_W + (art.BELL_W if visible else 0)
         self.setFixedSize(width, art.CANVAS_H)
         left_limit = self.screen().availableGeometry().left()
         self.move(max(right - width, left_limit), self.y())
@@ -123,6 +140,10 @@ class PetWindow(QWidget):
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         painter = QPainter(self)
+        painter.save()
+        painter.translate(self.width() - art.PALM_W, 0)
+        art.paint_palm(painter, self._todos, self._selected)
+        painter.restore()
         closed = self.asleep or self._blink_ticks > 0
         if self._ring_start is not None:
             elapsed = self._ticks - self._ring_start
@@ -164,6 +185,12 @@ class PetWindow(QWidget):
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.LeftButton and self._press is not None:
             if not self._dragging:
-                self.clicked.emit()
+                in_palm, segment = self._palm_hit(event.position().toPoint())
+                if segment is not None:
+                    self.segment_clicked.emit(segment)
+                elif in_palm:
+                    self.palm_clicked.emit()
+                else:
+                    self.clicked.emit()
             self._press = None
             self._dragging = False

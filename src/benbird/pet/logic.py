@@ -79,3 +79,20 @@ def timer_label(remaining: timedelta | None) -> str:
     if seconds < 60:
         return f"計時器：剩 {seconds} 秒"
     return f"計時器：剩 {math.ceil(seconds / 60)} 分鐘"
+
+
+PALM_MAX_SEGMENTS = 7  # the trunk shows at most this many to-dos, soonest at the bottom
+PALM_BASE_Y, PALM_TRUNK_MAX = 200.0, 126.0
+PALM_SEGMENT_MAX = 22.0
+
+
+def palm_segment_height(count: int) -> float:
+    return min(PALM_SEGMENT_MAX, PALM_TRUNK_MAX / count) if count else 0.0
+
+
+def palm_segment_at(y: float, count: int) -> int | None:
+    """Which trunk segment (0 = bottom, most urgent) is at window y, if any."""
+    height = palm_segment_height(count)
+    if not count or y > PALM_BASE_Y or y <= PALM_BASE_Y - count * height:
+        return None
+    return min(int((PALM_BASE_Y - y) // height), count - 1)
