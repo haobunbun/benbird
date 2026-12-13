@@ -3,11 +3,10 @@ name = "benbird"
 version = "0.0.1"
 description = "笨鳥先飛：會盯著游標看、提醒 NTU COOL 作業的桌面大笨鳥"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["icalendar>=5.0"]
 
 [project.optional-dependencies]
 pet = ["PySide6>=6.7"]
-ics = ["icalendar>=5.0", "httpx>=0.27"]
 
 [dependency-groups]
 dev = ["pytest>=8"]
