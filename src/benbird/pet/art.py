@@ -133,12 +133,13 @@ def paint_bird(p: QPainter, look: tuple[float, float], eyes_closed: bool, flap: 
 
 
 BELL_W = 120  # width of the strip the bell scene adds to the left of the bird
-VERMILION, STONE, BELL_BODY, GOLD = QColor("#e0402f"), QColor("#f6f1e7"), QColor("#35455c"), QColor("#f5b83d")
+VERMILION, STONE = QColor("#e0402f"), QColor("#f6f1e7")
+BELL_BODY, BELL_TRIM = QColor("#cfd5dd"), QColor("#98a2b0")  # light grey bell, darker lip and clapper
 _BELL_TOP, _BELL_BOTTOM, _BELL_NARROW, _BELL_WIDE = 50.0, 132.0, 10.0, 26.0
 
 
 def paint_bell(p: QPainter, swing: float) -> None:
-    """The Fu Bell in flat colours: vermilion frame, dark bell, gold lip. swing: -1..1."""
+    """The Fu Bell in flat colours: vermilion frame, light grey bell. swing: -1..1."""
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
     p.setBrush(QBrush(STONE))
@@ -152,7 +153,7 @@ def paint_bell(p: QPainter, swing: float) -> None:
     p.translate(60, 41)
     p.rotate(swing * 14)
     top, bottom = _BELL_TOP - 41, _BELL_BOTTOM - 41
-    p.setPen(QPen(BELL_BODY, 4, Qt.SolidLine, Qt.RoundCap))
+    p.setPen(QPen(BELL_TRIM, 4, Qt.SolidLine, Qt.RoundCap))
     p.drawLine(QPointF(0, 0), QPointF(0, top))
     body = QPainterPath()
     body.moveTo(-_BELL_NARROW, top)
@@ -163,10 +164,10 @@ def paint_bell(p: QPainter, swing: float) -> None:
     p.setPen(Qt.NoPen)
     p.setBrush(QBrush(BELL_BODY))
     p.drawPath(body)
-    p.setBrush(QBrush(GOLD))
+    p.setBrush(QBrush(BELL_TRIM))
     p.drawRoundedRect(QRectF(-_BELL_WIDE - 2, bottom - 7, 2 * _BELL_WIDE + 4, 9), 3, 3)
     p.rotate(-swing * 24)
-    _ellipse(p, 0, bottom + 9, 5.5, 5.5, GOLD)
+    _ellipse(p, 0, bottom + 9, 5.5, 5.5, BELL_TRIM)
     p.restore()
 
 

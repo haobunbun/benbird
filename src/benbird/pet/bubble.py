@@ -5,7 +5,8 @@ from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-WIDTH, TAIL = 280, 12
+WIDTH, TAIL = 310, 14
+PAD_X, PAD_Y = 48, 26  # text must stay inside the ellipse, so the padding is generous
 
 
 class Bubble(QWidget):
@@ -21,6 +22,7 @@ class Bubble(QWidget):
 
         self._text = QLabel()
         self._text.setWordWrap(True)
+        self._text.setAlignment(Qt.AlignCenter)
         self._text.setTextFormat(Qt.PlainText)  # calendar text is untrusted: never render it as HTML
         self._text.setStyleSheet("color:#1d1a1a; font-size:13px; font-family:'Microsoft JhengHei',sans-serif;")
         self._open = QPushButton("開啟作業")
@@ -39,8 +41,9 @@ class Bubble(QWidget):
         buttons.addStretch(1)
         buttons.addWidget(self._snooze)
         buttons.addWidget(self._open)
+        buttons.addStretch(1)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12 + TAIL)
+        layout.setContentsMargins(PAD_X, PAD_Y, PAD_X, PAD_Y + TAIL)
         layout.addWidget(self._text)
         layout.addLayout(buttons)
 
@@ -59,9 +62,9 @@ class Bubble(QWidget):
         self._snooze.setVisible(can_snooze)
         self.adjustSize()
         screen = self.screen().availableGeometry()
-        x = min(max(anchor.x() - WIDTH + 60, screen.left() + 4), screen.right() - WIDTH - 4)
+        x = min(max(anchor.x() - WIDTH // 2, screen.left() + 4), screen.right() - WIDTH - 4)
         y = max(anchor.y() - self.height(), screen.top() + 4)
-        self._tail_x = min(max(anchor.x() - x, 24), WIDTH - 24)
+        self._tail_x = min(max(anchor.x() - x, WIDTH * 0.35), WIDTH * 0.65)  # under the flat part of the ellipse
         self.move(x, y)
         self.show()
         self.update()
@@ -72,12 +75,12 @@ class Bubble(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         box = QRectF(1, 1, self.width() - 2, self.height() - TAIL - 2)
         path = QPainterPath()
-        path.addRoundedRect(box, 10, 10)
+        path.addEllipse(box)
         tail = QPainterPath()
         tx = getattr(self, "_tail_x", WIDTH - 60)
-        tail.moveTo(tx - 9, box.bottom() - 1)
-        tail.lineTo(tx, box.bottom() + TAIL)
-        tail.lineTo(tx + 9, box.bottom() - 1)
+        tail.moveTo(tx - 12, box.bottom() - 10)
+        tail.lineTo(tx + 4, box.bottom() + TAIL)
+        tail.lineTo(tx + 12, box.bottom() - 10)
         tail.closeSubpath()
         p.setPen(QPen(QColor("#7a4a2a"), 1.5))
         p.setBrush(QColor("#fffaf0"))

@@ -7,14 +7,14 @@ from datetime import datetime, timedelta
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QIcon
-from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMenu, QSystemTrayIcon
 
 from dataclasses import replace
 
 from benbird.config import ConfigError, load_config, load_stage_override
 from benbird.fetchers.ics import TAIPEI, IcsError, IcsFetcher
 from benbird.models import Inbox
-from benbird.pet.audio import MODE_LABELS, MODES, SoundPlayer, prepare_sounds
+from benbird.pet.audio import BELL_FILE_FILTER, MODE_LABELS, MODES, SoundPlayer, prepare_sounds
 from benbird.pet.bubble import Bubble
 from benbird.pet.growth import STAGE_NAMES, days_together, resolve_stage
 from benbird.pet.logic import LINES, NOTHING_DUE, TIMER_PRESETS, next_nudge, timer_label
@@ -41,7 +41,7 @@ class Controller(QObject):
         self._problem = ""
         self._state = load_state(datetime.now(TAIPEI).date())
         save_state(self._state)  # records the first day on first run
-        self._sound = SoundPlayer(self._state.sound_mode)
+        self._sound = SoundPlayer(self._state.sound_mode, self._state.bell_file)
         self._snoozed: dict[str, datetime] = {}
         self._current: Nudge | None = None
         self._paused = False
@@ -67,6 +67,12 @@ class Controller(QObject):
             action.triggered.connect(lambda _checked=False, m=mode: self._set_sound_mode(m))
             group.addAction(action)
             sound_menu.addAction(action)
+        sound_menu.addSeparator()
+        pick_bell = QAction("選擇鐘聲檔案…", sound_menu)
+        pick_bell.triggered.connect(self._pick_bell_file)
+        reset_bell = QAction("恢復預設鐘聲", sound_menu)
+        reset_bell.triggered.connect(lambda: self._set_bell_file(""))
+        sound_menu.addActions([pick_bell, reset_bell])
         timer_menu = self._menu.addMenu("計時器")
         self._timer_status = QAction(timer_label(None), timer_menu, enabled=False)
         timer_menu.addAction(self._timer_status)
@@ -96,7 +102,7 @@ class Controller(QObject):
 
         self._pet.clicked.connect(self._on_click)
         self._pet.menu_requested.connect(self._menu.popup)
-        self._pet.struck.connect(lambda: self._sound.play("bell"))
+        self._pet.struck.connect(self._sound.play_bell)
         self._bubble.open_clicked.connect(self._open_current)
         self._bubble.snooze_clicked.connect(self._snooze_current)
         self.fetched.connect(self._on_fetched)
@@ -243,6 +249,17 @@ class Controller(QObject):
         save_state(self._state)
         if mode == "off":
             self._sound.stop()
+
+    def _pick_bell_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(None, "選擇鐘聲", "", BELL_FILE_FILTER)
+        if path:
+            self._set_bell_file(path)
+
+    def _set_bell_file(self, path: str) -> None:
+        self._sound.stop()
+        self._sound.bell_file = path
+        self._state = replace(self._state, bell_file=path)
+        save_state(self._state)
 
     def _grow(self) -> None:
         today = datetime.now(TAIPEI).date()

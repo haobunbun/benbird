@@ -16,6 +16,7 @@ STATE_NAME = "state.json"
 class PetState:
     first_seen: date
     sound_mode: str = "headphones"
+    bell_file: str = ""  # a song or sound the user picked to replace the bell
     shown: dict[str, int] = field(default_factory=dict)  # assignment id -> highest level announced
 
 
@@ -25,6 +26,7 @@ def load_state(today: date, directory: Path = DEFAULT_DIR) -> PetState:
         return PetState(
             first_seen=date.fromisoformat(raw["first_seen"]) if "first_seen" in raw else today,
             sound_mode=str(raw.get("sound_mode", "headphones")),
+            bell_file=str(raw.get("bell_file", "")),
             shown={str(k): int(v) for k, v in raw.get("shown", {}).items()},
         )
     except (OSError, ValueError, TypeError, AttributeError):

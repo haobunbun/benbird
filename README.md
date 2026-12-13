@@ -26,7 +26,7 @@ uv run --extra pet python -m benbird
 
 ## 聲音
 
-提醒和點擊時會叫，三個階段叫聲不同，剩三小時那一級是鐘聲。預設只在輸出裝置是耳機時出聲，右鍵選單的「聲音」可以改成一律播放或靜音。現在的聲音是程式合成的佔位音；把自己的 `chick.wav`、`juvenile.wav`、`adult.wav`、`bell.wav` 放到 `~/.benbird/sounds/` 就會取代。
+提醒和點擊時會叫，三個階段叫聲不同，剩三小時那一級是鐘聲。預設只在輸出裝置是耳機時出聲，右鍵選單的「聲音」可以改成一律播放或靜音。現在的聲音是程式合成的佔位音；把自己的 `chick.wav`、`juvenile.wav`、`adult.wav`、`bell.wav` 放到 `~/.benbird/sounds/` 就會取代。鐘聲也可以從右鍵選單的「聲音 → 選擇鐘聲檔案…」換成任何 mp3 或 wav，最多播 30 秒。
 
 ## 改造型
 
