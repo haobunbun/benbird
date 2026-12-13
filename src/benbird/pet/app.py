@@ -5,7 +5,7 @@ import sys
 import threading
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtCore import QLockFile, QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QIcon
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMenu, QSystemTrayIcon
 
@@ -23,7 +23,7 @@ from benbird.pet.logic import (
 from benbird.pet.state import load_state, save_state
 from benbird.pet.window import PetWindow
 from benbird.reminder import Nudge, Urgency, format_remaining, pending_nudges
-from benbird.store import load_inbox, save_inbox
+from benbird.store import DEFAULT_DIR, load_inbox, save_inbox
 
 FETCH_EVERY_MS = 60 * 60 * 1000
 CHECK_EVERY_MS = 60 * 1000
@@ -329,6 +329,10 @@ class Controller(QObject):
 def main() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    DEFAULT_DIR.mkdir(parents=True, exist_ok=True)
+    lock = QLockFile(str(DEFAULT_DIR / "benbird.lock"))  # one bird per desktop
+    if not lock.tryLock(100):
+        return 0
     controller = Controller(app)
     controller.start()
     return app.exec()

@@ -118,10 +118,16 @@ uv 還沒裝好，或裝完沒有重開終端機。回到安裝的第 1 步。
 有些耳機在 Windows 裡回報成喇叭。右鍵 →「聲音」→「一律播放」。
 
 **想每次開機自動啟動**
-按 `Win + R` 輸入 `shell:startup`，把 `start.bat` 的捷徑放進打開的資料夾。
+在專案資料夾開終端機執行下面這行，它會在 Windows 的「啟動」資料夾放一個捷徑：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1
+```
+
+要取消就在後面加 `-Remove`。重複啟動不會出現兩隻鳥，第二次會自己結束。
 
 **怎麼移除**
-右鍵 →「離開」，刪掉下載的資料夾，再刪掉 `C:\Users\你的使用者名稱\.benbird` 資料夾。uv 不需要的話執行 `winget uninstall astral-sh.uv`。
+右鍵 →「離開」。有設自動啟動的話先執行 `scripts\autostart.ps1 -Remove`。然後刪掉下載的資料夾，再刪掉 `C:\Users\你的使用者名稱\.benbird` 資料夾。uv 不需要的話執行 `winget uninstall astral-sh.uv`。
 
 ## 五、隱私
 
