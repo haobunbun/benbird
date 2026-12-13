@@ -9,11 +9,11 @@ from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygon
 from benbird.pet.growth import Stage
 
 CANVAS_W, CANVAS_H = 180, 210
-HEAD_CENTER = (90.0, 72.0)
+HEAD_CENTER = (90.0, 62.0)  # gaze origin: horizontally centred so flipping does not move it
 
-BROWN, WING, RUFOUS = QColor("#7a4a2a"), QColor("#5e3a22"), QColor("#a5512b")
-BELLY, CROWN, LORES = QColor("#ead9b5"), QColor("#1d1a1a"), QColor("#6fa8c7")
-EYE, BILL, LEG = QColor("#f2d94e"), QColor("#2b2b2b"), QColor("#9aa04a")
+RUFOUS, CREAM, NAVY = QColor("#d9744b"), QColor("#f6d7b4"), QColor("#1f3a6e")
+TEAL, EYE, INK = QColor("#2f9fc0"), QColor("#ffd23f"), QColor("#343a46")
+SPOT = QColor("#ffffff")
 BRONZE, BRONZE_DARK = QColor("#6f8f7a"), QColor("#3e5a4a")
 
 
@@ -30,93 +30,105 @@ class Look:
     body: QColor
     wing: QColor
     face: QColor
-    belly: QColor
-    crown: bool
-    streaks: bool
+    throat: QColor
+    crown: QColor | None
+    crest: float  # length of the plume behind the head, 0 = none
+    bill: float  # bill length relative to the adult
     spots: bool  # white speckles of the juvenile
     fluff: bool  # downy tuft of the chick
 
 
 LOOKS = {
-    Stage.CHICK: Look(0.62, 1.22, QColor("#d8cfbd"), QColor("#bfb39c"), QColor("#e4dccb"), QColor("#f4efe3"),
-                      crown=False, streaks=False, spots=False, fluff=True),
-    Stage.JUVENILE: Look(0.84, 1.08, QColor("#6d5c4b"), QColor("#55473a"), QColor("#7d6a55"), QColor("#e6dcc6"),
-                         crown=True, streaks=True, spots=True, fluff=False),
-    Stage.ADULT: Look(1.0, 1.0, BROWN, WING, RUFOUS, BELLY, crown=True, streaks=True, spots=False, fluff=False),
+    Stage.CHICK: Look(0.62, 1.25, QColor("#fff3dc"), QColor("#f2c48a"), QColor("#ffe2b0"), QColor("#fff3dc"),
+                      crown=None, crest=0.0, bill=0.6, spots=False, fluff=True),
+    Stage.JUVENILE: Look(0.84, 1.1, QColor("#eef0f3"), QColor("#8a93a6"), QColor("#8a93a6"), QColor("#eef0f3"),
+                         crown=QColor("#4a556e"), crest=0.55, bill=0.85, spots=True, fluff=False),
+    Stage.ADULT: Look(1.0, 1.0, CREAM, RUFOUS, RUFOUS, CREAM,
+                      crown=NAVY, crest=1.0, bill=1.0, spots=False, fluff=False),
 }
-SPOT = QColor("#f3efe6")
+
+
+def _paint_head(p: QPainter, style: Look, look: tuple[float, float], eyes_closed: bool) -> None:
+    """Drawn around (0, 0), facing left."""
+    lx, ly = look
+    circle = QPainterPath()
+    circle.addEllipse(QPointF(0, 0), 25, 25)
+    _ellipse(p, 0, 0, 25, 25, style.face)
+    throat = QPainterPath()
+    throat.addEllipse(QPointF(6, 17), 24, 14)
+    p.setBrush(QBrush(style.throat))
+    p.drawPath(circle.intersected(throat))
+
+    if style.crown is not None:
+        top = QPainterPath()
+        top.addRect(QRectF(-30, -30, 60, 20))
+        p.setBrush(QBrush(style.crown))
+        p.drawPath(circle.intersected(top))
+        if style.crest:
+            k = style.crest
+            plume = QPainterPath()
+            plume.moveTo(2, -23)
+            plume.cubicTo(18, -32, 22 + 14 * k, -20, 24 + 26 * k, -32)
+            plume.cubicTo(22 + 16 * k, -12, 20, -12, 10, -10)
+            plume.closeSubpath()
+            p.drawPath(plume)
+    if style.spots:
+        for x, y in ((-10, -18), (0, -21), (10, -17)):
+            _ellipse(p, x, y, 1.8, 1.8, SPOT)
+    if style.fluff:
+        p.setPen(QPen(style.wing, 3.5, Qt.SolidLine, Qt.RoundCap))
+        for x, tip_x in ((-4, -9), (2, 3), (8, 14)):
+            p.drawLine(QPointF(x, -23), QPointF(tip_x, -35))
+
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(INK))
+    p.drawPolygon(QPolygonF([QPointF(-20, -8), QPointF(-20, 8), QPointF(-22 - 28 * style.bill, 3)]))
+    _ellipse(p, -15, 1, 9, 7, TEAL)
+    if eyes_closed:
+        p.setPen(QPen(INK, 2.5, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(-13, -1), QPointF(-3, -1))
+    else:
+        _ellipse(p, -8, -2, 7.5, 7.5, EYE)
+        _ellipse(p, -8 - abs(lx) * 2.5, -2 + ly * 2.5, 3.6, 3.6, INK)
 
 
 def paint_bird(p: QPainter, look: tuple[float, float], eyes_closed: bool, flap: float,
-               stage: Stage = Stage.ADULT) -> None:
-    """look: -1..1 on each axis. flap: 0 (wings down) .. 1 (wings up)."""
+               stage: Stage = Stage.ADULT, facing_right: bool = False) -> None:
+    """Flat side view. look: -1..1 on each axis. flap: 0 (wing folded) .. 1 (wing raised)."""
     style = LOOKS[stage]
     p.setRenderHint(QPainter.Antialiasing)
-    lx, ly = look
     p.save()
+    if facing_right:
+        p.translate(CANVAS_W, 0)
+        p.scale(-1, 1)
     p.translate(90, 200)
     p.scale(style.scale, style.scale)
     p.translate(-90, -200)
 
-    p.setPen(QPen(LEG, 5, Qt.SolidLine, Qt.RoundCap))
-    for x_top, x_foot in ((76, 72), (104, 108)):
-        p.drawLine(QPointF(x_top, 168), QPointF(x_foot, 198))
-        p.drawLine(QPointF(x_foot - 9, 200), QPointF(x_foot + 9, 200))
+    p.setPen(QPen(INK, 4, Qt.SolidLine, Qt.RoundCap))
+    for x_top, x_foot in ((84, 80), (106, 110)):
+        p.drawLine(QPointF(x_top, 166), QPointF(x_foot, 197))
+        p.drawLine(QPointF(x_foot, 197), QPointF(x_foot - 13, 199))
 
-    _ellipse(p, 90, 135, 48, 45, style.body)
-    _ellipse(p, 90, 146, 27, 30, style.belly)
-    if style.streaks:
-        p.setPen(QPen(style.body, 2.5, Qt.SolidLine, Qt.RoundCap))
-        for x, y in ((80, 132), (92, 128), (101, 138), (84, 150), (96, 154), (90, 142)):
-            p.drawLine(QPointF(x, y), QPointF(x, y + 8))
+    p.save()
+    p.translate(94, 124)
+    p.rotate(-20)
+    _ellipse(p, 0, 0, 39, 50, style.body)
+    p.restore()
+
+    p.save()
+    p.translate(96, 96)  # shoulder
+    p.rotate(-28 - 30 * flap)
+    _ellipse(p, 4, 44, 26, 50, style.wing)
     if style.spots:
-        for x, y in ((52, 120), (58, 140), (50, 152), (128, 122), (122, 142), (131, 154), (66, 108), (114, 108)):
+        for x, y in ((-6, 24), (10, 34), (-2, 48), (12, 58), (2, 70)):
             _ellipse(p, x, y, 2.4, 2.4, SPOT)
+    p.restore()
 
-    for side in (-1, 1):
-        p.save()
-        p.translate(90 + side * 44, 118)
-        p.rotate(side * (-8 - 70 * flap))
-        _ellipse(p, 0, 22, 13, 32, style.wing)
-        if style.spots:
-            for y in (10, 24, 38):
-                _ellipse(p, 0, y, 2.2, 2.2, SPOT)
-        p.restore()
-
-    p.translate(HEAD_CENTER[0] + lx * 6, HEAD_CENTER[1] + ly * 4)
+    p.translate(64, 62)
     p.scale(style.head, style.head)
-    _ellipse(p, 0, 0, 34, 32, style.face)
-    if style.crown:
-        cap = QPainterPath()
-        cap.addEllipse(QPointF(0, 0), 34, 32)
-        cut = QPainterPath()
-        cut.addRect(QRectF(-40, -40, 80, 26))
-        p.setPen(Qt.NoPen)
-        p.setBrush(QBrush(CROWN))
-        p.drawPath(cap.intersected(cut))
-        if style.spots:
-            for x, y in ((-16, -22), (-4, -26), (9, -23), (20, -19)):
-                _ellipse(p, x, y, 1.8, 1.8, SPOT)
-    if style.fluff:
-        p.setPen(QPen(style.wing, 3, Qt.SolidLine, Qt.RoundCap))
-        for dx, tip in ((-8, -14), (0, 0), (8, 14)):
-            p.drawLine(QPointF(dx, -30), QPointF(tip * 0.9, -44))
-
-    for side in (-1, 1):
-        ex, ey = side * 15, 1
-        _ellipse(p, ex, ey, 11, 11, LORES)
-        if eyes_closed:
-            p.setPen(QPen(CROWN, 2.5, Qt.SolidLine, Qt.RoundCap))
-            p.drawLine(QPointF(ex - 6, ey + 1), QPointF(ex + 6, ey + 1))
-        else:
-            _ellipse(p, ex, ey, 8, 8, EYE)
-            _ellipse(p, ex + lx * 3.5, ey + ly * 3.5, 4, 4, CROWN)
-
-    p.setPen(Qt.NoPen)
-    p.setBrush(QBrush(BILL))
-    bill = 0.7 if style.fluff else 1.0
-    tip = QPointF(lx * 5, 13 + 19 * bill + ly * 3)
-    p.drawPolygon(QPolygonF([QPointF(-8 * bill, 13), QPointF(8 * bill, 13), tip]))
+    p.rotate(-look[1] * 14)
+    _paint_head(p, style, look, eyes_closed)
     p.restore()
 
 

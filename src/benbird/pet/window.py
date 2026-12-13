@@ -36,6 +36,7 @@ class PetWindow(QWidget):
         self._excited_until = 0  # tick count until which the bird flaps / the bell swings
         self._bell = False
         self.stage = Stage.ADULT
+        self._facing_right = False
         self._press: QPoint | None = None
         self._dragging = False
 
@@ -73,6 +74,8 @@ class PetWindow(QWidget):
         head_y = 200 - (200 - art.HEAD_CENTER[1]) * scale
         head = self.mapToGlobal(QPoint(int(art.HEAD_CENTER[0]), int(head_y)))
         self._look = look_vector((head.x(), head.y()), (cursor.x(), cursor.y()))
+        if abs(self._look[0]) > 0.12:  # dead zone so the bird does not flip-flop under the cursor
+            self._facing_right = self._look[0] > 0
         if self._blink_ticks > 0:
             self._blink_ticks -= 1
         elif random.random() < TICK_MS / 4000:
@@ -89,8 +92,8 @@ class PetWindow(QWidget):
             art.paint_bell(painter, wave if excited else 0.0)
         else:
             closed = self.asleep or self._blink_ticks > 0
-            look = (0.0, 0.35) if self.asleep else self._look
-            art.paint_bird(painter, look, closed, abs(wave) if excited else 0.0, self.stage)
+            look = (0.0, 0.9) if self.asleep else self._look
+            art.paint_bird(painter, look, closed, abs(wave) if excited else 0.0, self.stage, self._facing_right)
 
     def icon_pixmap(self) -> QPixmap:
         pixmap = QPixmap(art.CANVAS_W, art.CANVAS_H)
@@ -98,7 +101,7 @@ class PetWindow(QWidget):
         painter = QPainter(pixmap)
         art.paint_bird(painter, (0.0, 0.0), False, 0.0, Stage.ADULT)
         painter.end()
-        return pixmap.copy(30, 30, 120, 120)
+        return pixmap.copy(15, 30, 150, 150)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.LeftButton:
