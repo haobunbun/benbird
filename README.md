@@ -6,7 +6,8 @@
 
 - [同類產品調查](docs/research.md)：看了哪些桌寵、它們的共同點
 - [初步架構](docs/architecture.md)：三層設計、資料來源、技術選型、里程碑
-- [Claude 排程任務提示詞](scheduled/ntu-cool-daily.md)
+- [Claude Duet 每日任務提示詞](scheduled/duet-daily.md)：主要的資料來源
+- [Claude 桌面版排程提示詞](scheduled/ntu-cool-daily.md)：備用
 
 ## 開發
 
