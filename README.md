@@ -4,12 +4,15 @@
 
 目前進度：桌寵可以跑了，有三個成長階段和聲音；造型是暫時的向量圖、聲音是合成的佔位音，安靜時段還沒做。
 
+- [安裝與使用](docs/install.md)：給想直接用的人，從下載到接上作業
 - [同類產品調查](docs/research.md)：看了哪些桌寵、它們的共同點
 - [初步架構](docs/architecture.md)：三層設計、資料來源、技術選型、里程碑
 - [Claude Duet 每日任務提示詞](scheduled/duet-daily.md)：主要的資料來源
 - [Claude 桌面版排程提示詞](scheduled/ntu-cool-daily.md)：備用
 
 ## 啟動桌寵
+
+雙擊 `start.bat`，或在終端機執行：
 
 ```powershell
 uv run --extra pet python -m benbird
