@@ -84,6 +84,7 @@ def timer_label(remaining: timedelta | None) -> str:
 PALM_MAX_SEGMENTS = 7  # the trunk shows at most this many to-dos, soonest at the bottom
 PALM_BASE_Y, PALM_TRUNK_MAX = 200.0, 126.0
 PALM_SEGMENT_MAX = 22.0
+PALM_STUMP = 8.0  # what is left of the trunk when every to-do is done
 
 
 def palm_segment_height(count: int) -> float:
@@ -96,3 +97,35 @@ def palm_segment_at(y: float, count: int) -> int | None:
     if not count or y > PALM_BASE_Y or y <= PALM_BASE_Y - count * height:
         return None
     return min(int((PALM_BASE_Y - y) // height), count - 1)
+
+
+def palm_top(count: int) -> float:
+    """Window y of the top of the trunk, where the crown sits."""
+    return PALM_BASE_Y - count * palm_segment_height(count) - PALM_STUMP
+
+
+# What a click on the bird makes it do next, in order.
+ACTIONS = ("perch", "circle", "rest", "home")
+SPOT_OF = {"perch": "perch", "circle": "perch", "rest": "rest", "home": "home"}  # where each action ends
+HOP_SECONDS, ORBIT_SECONDS = 0.9, 2.8
+
+
+def next_action(last: str) -> str:
+    return ACTIONS[(ACTIONS.index(last) + 1) % len(ACTIONS)] if last in ACTIONS else ACTIONS[0]
+
+
+def hop_offset(start: tuple[float, float], end: tuple[float, float], t: float,
+               lift: float = 28.0) -> tuple[float, float]:
+    """Position at fraction t of a short flight from start to end: eased, with an upward arc."""
+    t = min(max(t, 0.0), 1.0)
+    eased = (1 - math.cos(math.pi * t)) / 2
+    x = start[0] + (end[0] - start[0]) * eased
+    y = start[1] + (end[1] - start[1]) * eased - lift * math.sin(math.pi * t)
+    return (x, y)
+
+
+def orbit_pose(t: float, radius: float = 36.0, dip: float = 44.0) -> tuple[float, float, bool, bool]:
+    """One lap around the palm starting and ending on its top: (dx, dy, behind the tree, facing right)."""
+    angle = 2 * math.pi * min(max(t, 0.0), 1.0)
+    forward = math.cos(angle) >= 0
+    return (radius * math.sin(angle), dip * (1 - math.cos(angle)) / 2, not forward, forward)

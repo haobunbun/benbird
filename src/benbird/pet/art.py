@@ -7,7 +7,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
 
 from benbird.pet.growth import Stage
-from benbird.pet.logic import PALM_BASE_Y, palm_segment_height
+from benbird.pet.logic import PALM_BASE_Y, PALM_STUMP, palm_segment_height, palm_top
 
 CANVAS_W, CANVAS_H = 180, 210
 HEAD_CENTER = (90.0, 62.0)  # gaze origin: horizontally centred so flipping does not move it
@@ -15,6 +15,7 @@ HEAD_CENTER = (90.0, 62.0)  # gaze origin: horizontally centred so flipping does
 RUFOUS, CREAM, NAVY = QColor("#d9744b"), QColor("#f6d7b4"), QColor("#1f3a6e")
 TEAL, EYE, INK = QColor("#2f9fc0"), QColor("#ffd23f"), QColor("#343a46")
 SPOT = QColor("#ffffff")
+TUCK_DROP = 12.0  # how far the body sinks when the legs are folded, before scaling: the wing tip lands
 BRONZE, BRONZE_DARK = QColor("#6f8f7a"), QColor("#3e5a4a")
 
 
@@ -94,8 +95,11 @@ def _paint_head(p: QPainter, style: Look, look: tuple[float, float], eyes_closed
 
 
 def paint_bird(p: QPainter, look: tuple[float, float], eyes_closed: bool, flap: float,
-               stage: Stage = Stage.ADULT, facing_right: bool = False) -> None:
-    """Flat side view. look: -1..1 on each axis. flap: 0 (wing folded) .. 1 (wing raised)."""
+               stage: Stage = Stage.ADULT, facing_right: bool = False, tucked: bool = False) -> None:
+    """Flat side view. look: -1..1 on each axis. flap: 0 (wing folded) .. 1 (wing raised).
+
+    tucked: legs folded away, the belly resting where the feet would be.
+    """
     style = LOOKS[stage]
     p.setRenderHint(QPainter.Antialiasing)
     p.save()
@@ -106,10 +110,13 @@ def paint_bird(p: QPainter, look: tuple[float, float], eyes_closed: bool, flap: 
     p.scale(style.scale, style.scale)
     p.translate(-90, -200)
 
-    p.setPen(QPen(INK, 4, Qt.SolidLine, Qt.RoundCap))
-    for x_top, x_foot in ((84, 80), (106, 110)):
-        p.drawLine(QPointF(x_top, 166), QPointF(x_foot, 197))
-        p.drawLine(QPointF(x_foot, 197), QPointF(x_foot - 13, 199))
+    if tucked:
+        p.translate(0, TUCK_DROP)
+    else:
+        p.setPen(QPen(INK, 4, Qt.SolidLine, Qt.RoundCap))
+        for x_top, x_foot in ((84, 80), (106, 110)):
+            p.drawLine(QPointF(x_top, 166), QPointF(x_foot, 197))
+            p.drawLine(QPointF(x_foot, 197), QPointF(x_foot - 13, 199))
 
     p.save()
     p.translate(94, 124)
@@ -184,27 +191,36 @@ def peck_reach(stage: Stage) -> float:
 
 PALM_W = 76  # width of the strip the coconut palm adds to the right of the bird
 PALM_X = PALM_W / 2
+TREE_X = 174.0  # trunk centre measured from the left of the bird canvas: the palm overlaps it
+SKY = 120  # empty room above the scene so the bird can fly up and sit on the palm
+BASE_W = 290  # scene width without the bell; right of the palm is room to fly around it
 TRUNK, TRUNK_ALT, TRUNK_HOT = QColor("#c99a63"), QColor("#b88750"), QColor("#e0402f")
 FROND, FROND_DARK, COCONUT = QColor("#3fb56b"), QColor("#2c9457"), QColor("#8a5a34")
-STUMP = 8.0  # what is left of the trunk when every to-do is done
 
 
-def paint_palm(p: QPainter, urgencies: list[int], selected: int | None = None) -> None:
-    """One trunk segment per to-do, bottom = soonest. urgencies use reminder.Urgency values."""
+def paint_palm(p: QPainter, urgencies: list[int], selected: int | None = None,
+               trunk: bool = True, crown: bool = True) -> None:
+    """One trunk segment per to-do, bottom = soonest. urgencies use reminder.Urgency values.
+
+    trunk / crown: draw only that part, so the bird can sit between them.
+    """
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
     count = len(urgencies)
     height = palm_segment_height(count)
-    top = PALM_BASE_Y - count * height - STUMP
-    p.setBrush(QBrush(TRUNK_ALT))
-    p.drawRoundedRect(QRectF(PALM_X - 8, top, 16, STUMP + 2), 3, 3)
-    for index, urgency in enumerate(urgencies):
+    top = palm_top(count)
+    if trunk:
+        p.setBrush(QBrush(TRUNK_ALT))
+        p.drawRoundedRect(QRectF(PALM_X - 8, top, 16, PALM_STUMP + 2), 3, 3)
+    for index, urgency in enumerate(urgencies if trunk else ()):
         y = PALM_BASE_Y - (index + 1) * height
         color = TRUNK_HOT if urgency >= 2 else (TRUNK if index % 2 == 0 else TRUNK_ALT)
         width = 20 if index == selected else 16
         p.setBrush(QBrush(color))
         p.drawRoundedRect(QRectF(PALM_X - width / 2, y + 1, width, height - 2), 4, 4)
 
+    if not crown:
+        return
     p.save()
     p.translate(PALM_X, top)
     for angle, length, color in ((-72, 34, FROND_DARK), (72, 34, FROND_DARK), (-38, 36, FROND),

@@ -223,6 +223,7 @@ class Controller(QObject):
 
     def _on_click(self) -> None:
         self._quiet()
+        self._pet.act_next()
         self._sound.play(self._pet.stage.value)
         nudges = self._nudges()
         if nudges:

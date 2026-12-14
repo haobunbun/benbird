@@ -76,3 +76,36 @@ def test_palm_segments_shrink_and_hit_test():
     assert palm_segment_at(199, 3) == 0 and palm_segment_at(170, 3) == 1 and palm_segment_at(140, 3) == 2
     assert palm_segment_at(120, 3) is None  # above the trunk: the crown
     assert palm_segment_at(205, 3) is None
+
+
+def test_click_cycles_through_the_actions_and_back_home():
+    from benbird.pet.logic import ACTIONS, next_action
+    seen, action = [], "home"
+    for _ in ACTIONS:
+        action = next_action(action)
+        seen.append(action)
+    assert seen == ["perch", "circle", "rest", "home"]
+    assert next_action("unknown") == "perch"
+
+
+def test_hop_starts_and_ends_on_its_spots_and_arcs_upward():
+    from benbird.pet.logic import hop_offset
+    assert hop_offset((0, 0), (80, -60), 0.0) == (0, 0)
+    end = hop_offset((0, 0), (80, -60), 1.0)
+    assert abs(end[0] - 80) < 1e-6 and abs(end[1] + 60) < 1e-6
+    assert hop_offset((0, 0), (80, 0), 0.5)[1] < 0  # screen y grows downward
+
+
+def test_orbit_leaves_and_returns_to_the_top_and_passes_behind_the_tree():
+    from benbird.pet.logic import orbit_pose
+    for t in (0.0, 1.0):
+        dx, dy, behind, _ = orbit_pose(t)
+        assert abs(dx) < 1e-6 and abs(dy) < 1e-6 and not behind
+    dx, dy, behind, right = orbit_pose(0.5)
+    assert behind and not right and dy > 0 and abs(dx) < 1e-6
+    assert orbit_pose(0.25)[0] > 0 > orbit_pose(0.75)[0]
+
+
+def test_palm_top_drops_as_todos_are_done():
+    from benbird.pet.logic import PALM_BASE_Y, palm_top
+    assert palm_top(5) < palm_top(2) < palm_top(0) < PALM_BASE_Y
